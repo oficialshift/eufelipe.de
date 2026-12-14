@@ -3,14 +3,14 @@
    Checkouts Kiwify (LP_URL_*). Abrir na mesma aba.
    ============================================================ */
 
-const LP_URL_VAGAS = "https://pay.kiwify.com.br/fMEkQhA";
-const LP_URL_VETOR = "https://pay.kiwify.com.br/XnMLLsG";
+const LP_URL_VAGAS = "https://pay.kiwify.com.br/fMEkQhA?src=quiz-vagas";
+const LP_URL_VETOR = "https://pay.kiwify.com.br/XnMLLsG?src=quiz-vetor";
 
-/* TODO: destino dos leads.
-   Hoje não há backend/ferramenta grátis já ligada a este projeto.
-   Nome e WhatsApp/e-mail ficam só no localStorage deste aparelho.
-   Quando houver destino (planilha, WhatsApp Business, e-mail da Kiwify, etc.),
-   ligar o envio aqui, sem ferramenta paga inventada. */
+/* Leads: enviados pro Web3Forms (mesmo serviço da página da bio), que manda por e-mail.
+   Também ficam no localStorage deste aparelho. */
+const LEAD_ENDPOINT = "https://api.web3forms.com/submit";
+const LEAD_ACCESS_KEY = "1b62c56e-f3b8-496e-ad73-a64fb4e7597f";
+const LEAD_WAIT_MS = 1500; // tempo máximo que o botão espera o envio antes de mostrar o resultado
 const LEAD_STORAGE_KEY = "eufelipe-quiz-lead";
 const ANSWER_STORAGE_KEY = "eufelipe-quiz-answers";
 
@@ -54,6 +54,48 @@ function saveLead(lead) {
   } catch (err) {
     /* ignore */
   }
+}
+
+/* Contador (GoatCounter). Se o script não carregar (bloqueador etc.), não faz nada. */
+function track(name) {
+  try {
+    if (window.goatcounter && typeof window.goatcounter.count === "function") {
+      window.goatcounter.count({ path: name, event: true });
+    }
+  } catch (err) {
+    /* ignore */
+  }
+}
+
+let quizStarted = false;
+
+function resultId() {
+  if (state.path === "europa") return "result-europa";
+  if (state.path === "empreender") return "result-vetor";
+  return "";
+}
+
+/* Envia o contato sem nunca travar o resultado: resolve quando o envio termina,
+   falha ou passa LEAD_WAIT_MS. */
+function sendLead(lead) {
+  const payload = {
+    access_key: LEAD_ACCESS_KEY,
+    subject: "Quiz eufelipe: novo contato",
+    from_name: "Quiz @eufelipe.de",
+    origem: "quiz",
+    nome: lead.name,
+    contato: lead.contact,
+    resultado: resultId(),
+    caminho: state.path || "",
+  };
+  const request = fetch(LEAD_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(payload),
+    keepalive: true,
+  }).catch(() => null);
+  const timeout = new Promise((resolve) => setTimeout(resolve, LEAD_WAIT_MS));
+  return Promise.race([request, timeout]);
 }
 
 function escapeHtml(str) {
@@ -542,6 +584,14 @@ function go(step, record = true) {
     state.history.push(state.step);
   }
   state.step = step;
+  if (step === "fork" && !quizStarted) {
+    quizStarted = true;
+    track("quiz-iniciado");
+  }
+  if (step === "result") {
+    if (state.path === "europa") track("quiz-resultado-europa");
+    else if (state.path === "empreender") track("quiz-resultado-vetor");
+  }
   saveAnswers();
   render();
 }
@@ -584,13 +634,12 @@ function chooseQuestion(optionId) {
   }
 }
 
-function openLp(which) {
-  const url = which === "vagas" ? LP_URL_VAGAS : LP_URL_VETOR;
-  if (isPlaceholder(url)) {
-    showToast("Prévia: o link da página de venda ainda não foi definido.");
-    return;
-  }
-  window.location.href = url;
+function lpUrl(which) {
+  return which === "vagas" ? LP_URL_VAGAS : LP_URL_VETOR;
+}
+
+function lpEvent(which) {
+  return which === "vagas" ? "checkout-quiz-vagas" : "checkout-quiz-vetor";
 }
 
 /* ------------------------ Copy dos resultados ------------------------ */
@@ -765,30 +814,37 @@ function renderLead() {
         <button type="submit" class="btn btn-primary">Guardar e ver o resultado</button>
       </form>
       <button type="button" class="link-btn" data-action="skip-lead">Pular e ver o resultado</button>
-      <p class="todo">TODO: ainda não há um destino pra essa lista. Por enquanto o contato fica só neste aparelho (localStorage). Nada é enviado pra lugar nenhum.</p>
+      <p class="lead-note">Seu contato fica só comigo.</p>
     </section>`;
 
-  document.getElementById("lead-form").addEventListener("submit", (ev) => {
+  document.getElementById("lead-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const data = new FormData(ev.target);
+    const form = ev.target;
+    const data = new FormData(form);
     const name = String(data.get("name") || "").trim();
     const contact = String(data.get("contact") || "").trim();
     if (name || contact) {
       saveLead({ name, contact, path: state.path, answers: state.answers });
+      const btn = form.querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+      try {
+        await sendLead({ name, contact });
+      } catch (err) {
+        /* o resultado aparece mesmo assim */
+      }
     }
     go("result");
   });
 }
 
 function lpCta(which, label) {
-  const placeholder = isPlaceholder(
-    which === "vagas" ? LP_URL_VAGAS : LP_URL_VETOR
-  );
+  const url = lpUrl(which);
+  const placeholder = isPlaceholder(url);
   return `
     <div class="actions">
-      <button type="button" class="btn btn-primary" data-action="lp" data-which="${which}">
+      <a class="btn btn-primary" href="${escapeHtml(url)}" data-action="lp" data-which="${which}" data-goatcounter-click="${lpEvent(which)}">
         ${escapeHtml(label)}
-      </button>
+      </a>
     </div>
     ${
       placeholder
@@ -876,7 +932,15 @@ $stage.addEventListener("click", (ev) => {
   else if (action === "tie") chooseTie(id);
   else if (action === "answer") chooseQuestion(id);
   else if (action === "skip-lead") go("result");
-  else if (action === "lp") openLp(btn.getAttribute("data-which"));
+  else if (action === "lp") {
+    const which = btn.getAttribute("data-which");
+    if (isPlaceholder(lpUrl(which))) {
+      ev.preventDefault();
+      showToast("Prévia: o link da página de venda ainda não foi definido.");
+      return;
+    }
+    track(lpEvent(which));
+  }
 });
 
 render();

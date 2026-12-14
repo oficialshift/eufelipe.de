@@ -17,20 +17,14 @@ python3 -m http.server 4173
 
 No topo de `assets/js/quiz.js`. Os botões do resultado abrem o link na mesma aba.
 
-- `LP_URL_VAGAS`: https://pay.kiwify.com.br/fMEkQhA (Prompt de Vagas, R$ 27)
-- `LP_URL_VETOR`: https://pay.kiwify.com.br/XnMLLsG (Vetor de Retorno, R$ 47)
+- `LP_URL_VAGAS`: https://pay.kiwify.com.br/fMEkQhA?src=quiz-vagas (Prompt de Vagas, R$ 27)
+- `LP_URL_VETOR`: https://pay.kiwify.com.br/XnMLLsG?src=quiz-vetor (Vetor de Retorno, R$ 47)
 
 CTAs: “Quero o Prompt de Vagas” e “Quero o Vetor de Retorno”.
 
 ## Leads
 
-Nome + WhatsApp/e-mail são opcionais, ficam só no `localStorage` deste aparelho.
-
-```
-TODO: ainda não há um destino pra essa lista.
-```
-
-Nada é enviado pra servidor, planilha ou ferramenta paga.
+Nome + WhatsApp/e-mail são opcionais. Vão pro Web3Forms (o mesmo da página da bio), que manda por e-mail, e também ficam no `localStorage` deste aparelho. O resultado aparece mesmo se o envio falhar.
 
 ## Prévia visual
 
